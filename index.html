@@ -41,7 +41,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,label.drop:focus-w
 <header class="band"><div class="wrap top">
   <div>
     <h1>RM Verona: nível de BAR sugerido por dia</h1>
-    <p class="mute">O Verona vende o que sobra do Setor Hoteleiro Norte. O painel lê a ocupação e a tarifa do S.Moritz e do Fusion (CT Hplus e Relatório de Desempenho) e sugere o nível de BAR do Verona para cada data. Os arquivos são lidos só no seu navegador e não são enviados para lugar nenhum.</p>
+    <p class="mute">Quando o S.Moritz e o Fusion enchem, o Verona pode cobrar mais. Quando eles estão vazios, é hora de ficar mais barato. Arraste as planilhas do dia e o painel mostra, data por data, se é para subir, baixar ou manter a tarifa.</p>
+    <p class="small mute">Fique tranquila: as planilhas não saem do seu computador.</p>
   </div>
   <div>
     <label class="drop" id="drop" tabindex="-1">
@@ -117,7 +118,7 @@ summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:
 <section class="band"><div class="wrap">
   <details id="cfgBox">
     <summary>Regras da sugestão (ajustáveis)</summary>
-    <p class="small mute">Nível sugerido = o mais alto entre a regra por ocupação e a regra por tarifa do RMS. BO date garante no mínimo nível 2; evento na cidade, no mínimo nível 5. Com o CSV do VHF, a ocupação do próprio Verona também sobe o nível: o painel desconta a base de mensalistas (a menor ocupação do período, ou o número que você informar) e calcula quanto das UHs de diária já está vendido. O pickup compara com o último CSV enviado em um dia anterior, neste navegador. Quando os hotéis estão vendendo muito acima do BAR 1, o painel sugere uma tarifa manual. Com o Relatório de Desempenho, a ocupação vem das abas Bdd e a referência de preço passa a ser a diária média real (receita ÷ UHs ocupadas) em vez da tarifa REG publicada.</p>
+    <p class="small mute">Nível sugerido = o mais alto entre a regra por ocupação e a regra por tarifa do RMS. BO date garante no mínimo nível 2; evento na cidade, no mínimo nível 5. Com o CSV do VHF, a ocupação do próprio Verona também sobe o nível: o painel desconta a base de mensalistas (a menor ocupação do período, ou o número que você informar) e calcula quanto das UHs de diária já está vendido. O pickup compara com o último CSV enviado em um dia anterior, neste navegador. A divisão entre mensalistas e diárias é uma estimativa, porque o VHF ainda não separa os dois. Quando os hotéis estão vendendo muito acima do BAR 1, o painel sugere uma tarifa manual. Com o Relatório de Desempenho, a ocupação vem das abas Bdd e a referência de preço passa a ser a diária média real (receita ÷ UHs ocupadas) em vez da tarifa REG publicada.</p>
     <div class="cfg">
       <label>Ocupação dos hotéis para BAR 1 a 7 (%, separados por vírgula)<input id="c-occ" value="95,88,80,70,55,40,20"></label>
       <label>Tarifa RMS ÷ mediana do ano para BAR 1 a 6<input id="c-rate" value="1.8,1.5,1.3,1.15,1.05,0.95"></label>
@@ -128,7 +129,7 @@ summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:
       <label>Ocupação das UHs de diária do Verona para BAR 1 a 4 (%)<input id="c-vocc" value="90,80,70,55"></label>
     </div>
   </details>
-  <p class="small mute">Protótipo. A ocupação usada é a do S.Moritz e do Fusion (reservas na mão: abas Bdd do Relatório de Desempenho ou, sem ele, coluna TO% do CT), não a do Verona; com o CSV do VHF, entra também a ocupação do Verona. A separação entre mensalistas e diárias é uma estimativa até o VHF exportar por segmento.</p>
+  <p class="small mute">Este painel está em fase de teste. A sugestão é uma ajuda, não uma ordem: se você souber de algo que ele não vê, como um grupo chegando ou um feriado, confie no seu julgamento. Dúvidas ou ideias de melhoria? Fale com o Daniel.</p>
 </div></section>
 
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
