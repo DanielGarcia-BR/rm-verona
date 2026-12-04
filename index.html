@@ -35,6 +35,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,label.drop:focus-w
 .drop input{position:absolute;opacity:0;width:1px;height:1px}
 .files{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:6px}
 .files li{display:flex;gap:10px;align-items:baseline}.files b{font-weight:600}
+.saved{font-size:14px;padding:10px 12px;border-radius:8px;background:var(--mist);margin:8px 0 0}.saved.old{background:light-dark(#fff4ec,#2a1609);border-left:4px solid var(--up)}
+.saved button{min-height:0;padding:0;border:0;background:none;color:var(--mute);font-size:13px;text-decoration:underline;margin-left:6px}
 .ok{color:var(--g)}.miss{color:var(--mute)}.err{color:var(--up)}
 @media(max-width:800px){.top{grid-template-columns:minmax(0,1fr)}}
 </style>
@@ -57,6 +59,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,label.drop:focus-w
       <li><span class="miss" id="st-ls">○</span><span><b>Controle de Tarifas LS</b> <span class="small mute">(escada de BAR e tarifa atual do Verona)</span></span></li>
     </ul>
     <p class="small" id="msg" role="status"></p>
+    <p class="saved" id="saved" hidden></p>
   </div>
 </div></header>
 
@@ -260,8 +263,18 @@ async function load(files){
     }catch(e){$('msg').textContent='Não consegui ler "'+f.name+'": '+e.message}
   }
   compute();
+  if(S.rows.length){S.savedAt=Date.now();save();banner()}
 }
-function mark(id,name,ok){const el=$(id);el.textContent=ok?'●':'!';el.className=ok?'ok':'err';el.title=name;
+function save(){try{localStorage.setItem('rmLast',JSON.stringify({t:S.savedAt,files:S.files,S:{hotels:S.hotels,bdd:S.bdd,ladder:S.ladder,verona:S.verona,vhf:S.vhf,pick:S.pick}}))}catch(e){}}
+function banner(){
+  const b=$('saved');if(!S.savedAt){b.hidden=true;return}
+  const d=new Date(S.savedAt),dk=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+  const when=d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  b.className='saved'+(dk<today?' old':'');b.hidden=false;
+  b.innerHTML=(dk<today?'<b>Atenção: estes dados são de '+esc(when)+'.</b> Solte as planilhas de hoje para atualizar.':'Dados carregados em '+esc(when)+'. Se recarregar a página, eles continuam aqui.')+'<button id="clr" type="button">limpar</button>';
+  $('clr').onclick=()=>{try{localStorage.removeItem('rmLast')}catch(e){}location.reload()};
+}
+function mark(id,name,ok){S.files=S.files||{};if(ok)S.files[id]=name;const el=$(id);el.textContent=ok?'●':'!';el.className=ok?'ok':'err';el.title=name;
   if(ok)$('msg').textContent='';else $('msg').textContent='Encontrei o arquivo "'+name+'", mas não as colunas esperadas.'}
 
 function cfg(){
@@ -401,7 +414,15 @@ dz.addEventListener('dragover',e=>{e.preventDefault();dz.style.borderColor='var(
 dz.addEventListener('dragleave',()=>dz.style.borderColor='');
 dz.addEventListener('drop',e=>{e.preventDefault();dz.style.borderColor='';load([...e.dataTransfer.files])});
 $('win').addEventListener('change',table);$('onlyDiff').addEventListener('change',table);
-document.querySelectorAll('.cfg input').forEach(i=>i.addEventListener('change',compute));
+const cfgIds=[...document.querySelectorAll('.cfg input')].map(i=>i.id);
+try{const c=JSON.parse(localStorage.getItem('rmCfg')||'{}');for(const id of cfgIds)if(id in c)$(id).value=c[id]}catch(e){}
+document.querySelectorAll('.cfg input').forEach(i=>i.addEventListener('change',()=>{try{localStorage.setItem('rmCfg',JSON.stringify(Object.fromEntries(cfgIds.map(id=>[id,$(id).value]))))}catch(e){}compute()}));
+const rb=document.createElement('button');rb.type='button';rb.textContent='Voltar às regras padrão';rb.style.marginTop='12px';
+rb.onclick=()=>{try{localStorage.removeItem('rmCfg')}catch(e){}location.reload()};$('cfgBox').appendChild(rb);
+try{const L=JSON.parse(localStorage.getItem('rmLast')||'null');
+  if(L&&L.S){Object.assign(S,L.S);S.files=L.files||{};S.savedAt=L.t;
+    for(const [id,n] of Object.entries(S.files)){const el=$(id);if(el){el.textContent='●';el.className='ok';el.title=n}}
+    compute();banner()}}catch(e){}
 $('copy').addEventListener('click',async()=>{
   const w=+$('win').value;
   const txt=['Data\tNível sugerido\tSingle\tDouble'].concat(S.rows.filter(r=>dayDiff(r.k)<w).map(r=>{const [y,m,d]=r.k.split('-');return d+'/'+m+'/'+y+'\t'+(r.manual?'Manual':r.lv)+'\t'+(r.price??'')+'\t'+(r.priceD??'')})).join('\n');
