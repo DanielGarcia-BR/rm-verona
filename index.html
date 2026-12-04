@@ -118,12 +118,13 @@ summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:
 <section class="band"><div class="wrap">
   <details id="cfgBox">
     <summary>Regras da sugestão (ajustáveis)</summary>
-    <p class="small mute">Nível sugerido = o mais alto entre a regra por ocupação e a regra por tarifa do RMS. BO date garante no mínimo nível 2; evento na cidade, no mínimo nível 5. Com o CSV do VHF, a ocupação do próprio Verona também sobe o nível: o painel desconta a base de mensalistas (a menor ocupação do período, ou o número que você informar) e calcula quanto das UHs de diária já está vendido. O pickup compara com o último CSV enviado em um dia anterior, neste navegador. A divisão entre mensalistas e diárias é uma estimativa, porque o VHF ainda não separa os dois. Quando os hotéis estão vendendo muito acima do BAR 1, o painel sugere uma tarifa manual. Com o Relatório de Desempenho, a ocupação vem das abas Bdd e a referência de preço passa a ser a diária média real (receita ÷ UHs ocupadas) em vez da tarifa REG publicada.</p>
+    <p class="small mute">Nível sugerido = o mais alto entre a regra por ocupação e a regra por tarifa do RMS. BO date garante no mínimo nível 2; evento na cidade, no mínimo nível 5. O painel nunca manda baixar em datas especiais da equipe (tarifa manual ou mínimo de noites) nem em datas a mais de 21 dias, porque pouca reserva lá na frente não quer dizer pouca procura. Com o CSV do VHF, a ocupação do próprio Verona também sobe o nível: o painel desconta a base de mensalistas (a menor ocupação do período, ou o número que você informar) e calcula quanto das UHs de diária já está vendido. O pickup compara com o último CSV enviado em um dia anterior, neste navegador. A divisão entre mensalistas e diárias é uma estimativa, porque o VHF ainda não separa os dois. Quando os hotéis estão vendendo muito acima do BAR 1, o painel sugere uma tarifa manual. Com o Relatório de Desempenho, a ocupação vem das abas Bdd e a referência de preço passa a ser a diária média real (receita ÷ UHs ocupadas) em vez da tarifa REG publicada.</p>
     <div class="cfg">
       <label>Ocupação dos hotéis para BAR 1 a 7 (%, separados por vírgula)<input id="c-occ" value="95,88,80,70,55,40,20"></label>
       <label>Tarifa RMS ÷ mediana do ano para BAR 1 a 6<input id="c-rate" value="1.8,1.5,1.3,1.15,1.05,0.95"></label>
       <label>Tarifa manual quando hotel ≥ X vezes o BAR 1<input id="c-mx" type="number" step="0.1" value="2"></label>
-      <label>Tarifa manual = % da menor diária dos hotéis<input id="c-mp" type="number" step="1" value="50"></label>
+      <label>Tarifa manual = % da menor diária dos hotéis<input id="c-mp" type="number" step="1" value="100"></label>
+      <label>Só sugerir baixar para datas até X dias à frente<input id="c-dn" type="number" value="21"></label>
       <label>UHs do Verona para diárias<input id="c-uh" type="number" value="30"></label>
       <label>UHs de mensalistas (base). Vazio = automático pelo VHF<input id="c-base" type="number" placeholder="automático"></label>
       <label>Ocupação das UHs de diária do Verona para BAR 1 a 4 (%)<input id="c-vocc" value="90,80,70,55"></label>
@@ -247,7 +248,7 @@ function mark(id,name,ok){const el=$(id);el.textContent=ok?'●':'!';el.classNam
 
 function cfg(){
   const arr=id=>$(id).value.split(',').map(x=>parseFloat(x.replace(/\s/g,''))).filter(x=>!isNaN(x));
-  return{vocc:arr('c-vocc'),base:$('c-base').value===''?null:+$('c-base').value,occ:arr('c-occ'),rate:arr('c-rate'),mx:+$('c-mx').value||2,mp:(+$('c-mp').value||50)/100,uh:+$('c-uh').value||30};
+  return{vocc:arr('c-vocc'),base:$('c-base').value===''?null:+$('c-base').value,occ:arr('c-occ'),rate:arr('c-rate'),mx:+$('c-mx').value||2,mp:(+$('c-mp').value||100)/100,dn:$('c-dn').value===''?21:+$('c-dn').value,uh:+$('c-uh').value||30};
 }
 const median=a=>{const s=a.filter(x=>x!=null).sort((x,y)=>x-y);return s.length?s[Math.floor(s.length/2)]:null};
 
@@ -283,7 +284,13 @@ function compute(){
     if(L&&lv===1&&isFinite(regMin)&&regMin>=C.mx*L.S[0]){price=Math.round(regMin*C.mp/5)*5;manual=true;why.push('hotéis vendendo a '+(regMin/L.S[0]).toFixed(1)+'× o BAR 1')}
     const cur=S.verona[k]||{};
     const curPrice=cur.reg??(L&&typeof cur.bar==='number'?L.S[cur.bar-1]:null);
-    return{k,a,b,occ,rate,vo,lv,manual,price,priceD:manual&&L?Math.round(price*L.D[0]/L.S[0]/5)*5:(L?L.D[lv-1]:null),why,bo,ev,cur,curPrice,regMin:isFinite(regMin)?regMin:null};
+    let hold=null;
+    if(curPrice!=null&&price!=null&&price<curPrice&&(typeof cur.bar==='number'||cur.bar==='Manual')){
+      if(cur.bar==='Manual'||norm(cur.mn)==='sim')hold='data especial da equipe (tarifa manual ou mínimo de noites)';
+      else if(dayDiff(k)>C.dn)hold='data a mais de '+C.dn+' dias: o painel só sugere subir';
+    }
+    if(hold){manual=cur.bar==='Manual';if(!manual)lv=cur.bar;price=curPrice;why.push('mantém: '+hold)}
+    return{k,a,b,occ,rate,vo,lv,manual,hold,price,priceD:manual&&L?Math.round(price*L.D[0]/L.S[0]/5)*5:(L?L.D[lv-1]:null),why,bo,ev,cur,curPrice,regMin:isFinite(regMin)?regMin:null};
   });
   render();
 }
@@ -333,7 +340,7 @@ function table(){
   const rows=S.rows.filter(r=>dayDiff(r.k)<w&&(!only||(r.cur.bar!=null&&(r.manual?r.cur.bar!=='Manual':r.cur.bar!==r.lv))));
   $('tbl').tBodies[0].innerHTML=rows.map(r=>{
     const cb=r.cur.bar==null?'—':(r.cur.bar==='Manual'?'Manual':'BAR '+r.cur.bar);
-    let dir='';if(r.curPrice!=null&&r.price!=null){dir=r.price>r.curPrice?'<span class="go-up">▲ subir '+esc(brl(r.price-r.curPrice))+'</span>':r.price<r.curPrice?'<span class="go-down">▼ baixar '+esc(brl(r.curPrice-r.price))+'</span>':'mantém'}
+    let dir='';if(r.curPrice!=null&&r.price!=null){dir=r.price>r.curPrice?'<span class="go-up">▲ subir '+esc(brl(r.price-r.curPrice))+'</span>':r.price<r.curPrice?'<span class="go-down">▼ baixar '+esc(brl(r.curPrice-r.price))+'</span>':(r.hold?'mantém (data especial ou distante)':'mantém')}
     const tags=(r.bo?'<span class="tag bo">BO</span>':'')+(r.ev?'<span class="tag">'+esc(r.ev.replace(/,\s*$/,'').slice(0,48))+'</span>':'')+((r.a.tt||r.b.tt)?'<span class="tag">'+esc(r.a.tt||r.b.tt)+'</span>':'');
     return '<tr class="'+(r.k===today?'today':'')+'"><td>'+esc(fmtD(r.k))+'</td>'+
       '<td>'+(r.occ==null?'—':Math.round(r.occ)+'%')+' <span class="small mute">SM '+(r.a.to==null?'—':Math.round(r.a.to))+' · FU '+(r.b.to==null?'—':Math.round(r.b.to))+'</span><br>'+tags+'</td>'+
