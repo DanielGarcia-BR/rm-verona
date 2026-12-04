@@ -296,10 +296,10 @@ function render(){
   const hot=n30.filter(r=>r.lv<=2).length;
   const tod=S.rows[0];
   $('kgrid').innerHTML=[
-    [tod.manual?brl(tod.price):'BAR '+tod.lv,'sugerido para '+fmtD(tod.k)+(tod.price&&!tod.manual?' · '+brl(tod.price):'')],
-    [hot,'dias de alta compressão (BAR 1–2) nos próximos 30'],
-    [S.ladder&&Object.keys(S.verona).length?up.length:'—','dias com tarifa atual abaixo da sugerida (30 dias)'],
-    [S.ladder&&Object.keys(S.verona).length?brl(gap):'—','a mais por UH vendida nesses dias, somando todos']
+    [tod.manual?brl(tod.price):'BAR '+tod.lv,'Hoje ('+fmtD(tod.k)+'), deixe o Verona '+(tod.manual?'nessa tarifa manual':'no BAR '+tod.lv+(tod.price?', '+brl(tod.price):''))],
+    [hot,hot===1?'dia de procura muito alta nos próximos 30. Não venda barato nele':'dias de procura muito alta nos próximos 30. Não venda barato neles'],
+    [S.ladder&&Object.keys(S.verona).length?up.length:'—','dias em que o Verona está mais barato do que deveria (próximos 30)'],
+    [S.ladder&&Object.keys(S.verona).length?brl(gap):'—','a mais para cada UH vendida, se esses dias forem corrigidos']
   ].map(([v,t])=>'<div class="k"><div class="num">'+esc(v)+'</div><p>'+esc(t)+'</p></div>').join('');
   draw();table();
 }
