@@ -96,17 +96,25 @@ td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .tag.bo{background:var(--up);color:#fff}
 .go-up{color:var(--up);font-weight:600}.go-down{color:var(--down);font-weight:600}
 tr.today td{background:var(--mist)}
+tr.row{cursor:pointer}tr.row:hover td{background:var(--mist)}tr.row.open td{border-bottom:0}
+.dem{display:inline-block;font-size:13px;font-weight:600;padding:2px 10px;border-radius:99px;white-space:nowrap}
+.d1{background:var(--up);color:#fff}.d2{background:light-dark(#fde2d3,#4a2412);color:var(--up)}.d3{background:var(--mist)}.d4{background:light-dark(#e6ecf8,#16213a);color:var(--down)}
+.tip{display:block;font-size:13px;line-height:1.4;padding:6px 10px;border-radius:8px;margin:0 0 6px;border-left:4px solid var(--g);background:var(--mist)}
+.tip.warn{border-left-color:var(--up);background:light-dark(#fff4ec,#2a1609)}.tip b{display:block;font-size:12px}
+tr.det td{padding-top:0;font-size:13px;color:var(--mute)}tr.det dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:4px 20px;margin:0 0 6px}
+tr.det dt{font-weight:600;color:var(--ink)}tr.det dd{margin:0 0 6px}
+.more{border:0;background:none;min-height:0;padding:0;text-align:left;white-space:nowrap;color:var(--mute);font-size:13px;text-decoration:underline}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
 </style>
 <section class="band" id="tabSec" hidden><div class="wrap">
   <h2>Dia a dia</h2>
   <div class="bar">
     <select id="win" aria-label="Período"><option value="30">Próximos 30 dias</option><option value="60">Próximos 60 dias</option><option value="90" selected>Próximos 90 dias</option><option value="365">Próximos 12 meses</option></select>
-    <label><input type="checkbox" id="onlyDiff"> Só dias em que a sugestão difere da atual</label>
+    <label><input type="checkbox" id="onlyDiff"> Só dias que pedem ação</label>
     <button id="copy">Copiar níveis para o Excel</button>
     <span class="small mute" id="copyMsg" role="status"></span>
   </div>
-  <div class="scroll"><table class="stack" id="tbl"><thead><tr><th>Data</th><th>Setor hoteleiro</th><th>Hotéis: tarifa REG / diária média real</th><th>Verona atual (tarifa e VHF)</th><th>Sugerido</th><th>Por quê</th></tr></thead><tbody></tbody></table></div>
+  <div class="scroll"><table class="stack" id="tbl"><thead><tr><th>Data</th><th>Procura</th><th>Verona hoje</th><th>Sugestão</th><th>Dicas</th></tr></thead><tbody></tbody></table></div>
 </div></section>
 
 <style>
@@ -216,11 +224,11 @@ function readLadder(ws){
 function readVerona(ws){
   const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true});
   const m=headerMap(rows,'data');if(!m)return null;
-  const cb=col(m.h,'bar'),cr=col(m.h,'reg'),cp=col(m.h,'protecao'),cm=col(m.h,'minimo de noites');
+  const cb=col(m.h,'bar'),cr=col(m.h,'reg'),cp=col(m.h,'protecao'),cm=col(m.h,'minimo de noites'),cn=col(m.h,'somente nr');
   const out={};
   for(const r of rows.slice(m.hi+1)){
     if(!(r[0] instanceof Date))continue;
-    const b=r[cb];out[keyOf(r[0])]={bar:typeof b==='number'?b:(norm(b)==='manual'?'Manual':null),reg:num(r[cr]),prot:num(r[cp]),mn:String(r[cm]??'')};
+    const b=r[cb];out[keyOf(r[0])]={bar:typeof b==='number'?b:(norm(b)==='manual'?'Manual':null),reg:num(r[cr]),prot:num(r[cp]),mn:String(r[cm]??''),nr:norm(r[cn])==='sim'};
   }
   return out;
 }
@@ -289,8 +297,9 @@ function compute(){
       if(cur.bar==='Manual'||norm(cur.mn)==='sim')hold='data especial da equipe (tarifa manual ou mínimo de noites)';
       else if(dayDiff(k)>C.dn)hold='data a mais de '+C.dn+' dias: o painel só sugere subir';
     }
+    const calc=manual?1:lv,calcP=price;
     if(hold){manual=cur.bar==='Manual';if(!manual)lv=cur.bar;price=curPrice;why.push('mantém: '+hold)}
-    return{k,a,b,occ,rate,vo,lv,manual,hold,price,priceD:manual&&L?Math.round(price*L.D[0]/L.S[0]/5)*5:(L?L.D[lv-1]:null),why,bo,ev,cur,curPrice,regMin:isFinite(regMin)?regMin:null};
+    return{k,a,b,occ,rate,vo,lv,calc,calcP,manual,hold,price,priceD:manual&&L?Math.round(price*L.D[0]/L.S[0]/5)*5:(L?L.D[lv-1]:null),why,bo,ev,cur,curPrice,regMin:isFinite(regMin)?regMin:null};
   });
   render();
 }
@@ -335,20 +344,46 @@ function draw(){
 }
 const ro=new ResizeObserver(()=>S.rows.length&&draw());ro.observe(svg);
 
+function demand(r){if(r.hold&&/dias/.test(r.hold))return['d3','Ainda cedo'];const lv=r.hold&&r.calc?r.calc:r.lv;
+  if(r.manual&&!r.hold||lv<=2)return['d1','Muito alta'];if(lv<=4)return['d2','Alta'];if(lv<=6)return['d3','Normal'];return['d4','Baixa']}
+function tips(r){
+  const t=[],idx=S.rows.indexOf(r),prev=S.rows[idx-1],near=dayDiff(r.k)<=7;
+  const nr=/nr/i.test(r.a.tt||r.b.tt||''),mn=Math.max(r.a.mn||0,r.b.mn||0);
+  if(r.curPrice!=null&&r.price!=null&&r.price-r.curPrice>=80&&near)t.push(['warn','Ajuste hoje','A data está perto e o Verona está bem abaixo do sugerido. Cada reserva que entrar agora sai barata.']);
+  if(r.vo&&r.vo.dia>=0.8*cfg().uh){const rest=cfg().uh-r.vo.dia;t.push(['warn','Últimas UHs de diária',(rest<=1?'As UHs de diária estão praticamente esgotadas.':'Restam cerca de '+rest+' UHs de diária.')+' Não dê desconto e prefira estadias mais longas.'])}
+  if(r.vo&&r.vo.pk>=3)t.push(['warn','Data andando rápido','Entraram '+r.vo.pk+' reservas desde o último envio do VHF. Se continuar assim, suba um nível.']);
+  if(prev&&prev.occ>=90&&r.occ!=null&&r.occ<50&&r.curPrice!=null&&prev.curPrice!=null&&r.curPrice>=prev.curPrice*0.9)t.push(['warn','Dia seguinte ao pico','Os hotéis caem para '+Math.round(r.occ)+'%. Confira se a tarifa alta ainda faz sentido neste dia.']);
+  if(r.manual&&!r.hold)t.push(['tip','Tarifa fora da escada','Os hotéis estão vendendo a cerca de '+brl(r.regMin)+'. Aplique a tarifa manualmente no Omnibees.']);
+  if((r.bo||r.occ>=95)&&nr&&!r.cur.nr)t.push(['tip','Siga os hotéis','O S.Moritz e o Fusion estão vendendo só tarifa não reembolsável (NR). Vale fazer o mesmo no Verona.']);
+  if((r.bo||r.occ>=95)&&mn>1&&norm(r.cur.mn)!=='sim')t.push(['tip','Mínimo de noites','Os hotéis pedem mínimo de '+mn+' noites. Considere o mesmo para não vender só a noite de pico.']);
+  if(r.ev&&!r.bo&&dayDiff(r.k)<=21&&r.lv>=4&&!t.length)t.push(['tip','Evento na cidade','Acompanhe o pickup. Se a data começar a vender rápido, suba um nível.']);
+  if(r.hold&&/dias/.test(r.hold)&&r.calcP!=null&&r.curPrice-r.calcP>=100&&!t.length)t.push(['tip','Ainda é cedo','Os hotéis ainda têm poucas reservas para esta data. O painel mantém a tarifa de vocês e avisa quando for hora de subir.']);
+  return t.slice(0,2);
+}
 function table(){
   const w=+$('win').value,only=$('onlyDiff').checked;
-  const rows=S.rows.filter(r=>dayDiff(r.k)<w&&(!only||(r.cur.bar!=null&&(r.manual?r.cur.bar!=='Manual':r.cur.bar!==r.lv))));
-  $('tbl').tBodies[0].innerHTML=rows.map(r=>{
+  const rows=S.rows.filter(r=>dayDiff(r.k)<w&&(!only||(r.cur.bar!=null&&(r.manual?r.cur.bar!=='Manual':r.cur.bar!==r.lv))||tips(r).some(x=>x[0]==='warn')));
+  const f=v=>v==null?'—':Math.round(v)+'%';
+  $('tbl').tBodies[0].innerHTML=rows.map((r,i)=>{
     const cb=r.cur.bar==null?'—':(r.cur.bar==='Manual'?'Manual':'BAR '+r.cur.bar);
-    let dir='';if(r.curPrice!=null&&r.price!=null){dir=r.price>r.curPrice?'<span class="go-up">▲ subir '+esc(brl(r.price-r.curPrice))+'</span>':r.price<r.curPrice?'<span class="go-down">▼ baixar '+esc(brl(r.curPrice-r.price))+'</span>':(r.hold?'mantém (data especial ou distante)':'mantém')}
-    const tags=(r.bo?'<span class="tag bo">BO</span>':'')+(r.ev?'<span class="tag">'+esc(r.ev.replace(/,\s*$/,'').slice(0,48))+'</span>':'')+((r.a.tt||r.b.tt)?'<span class="tag">'+esc(r.a.tt||r.b.tt)+'</span>':'');
-    return '<tr class="'+(r.k===today?'today':'')+'"><td>'+esc(fmtD(r.k))+'</td>'+
-      '<td>'+(r.occ==null?'—':Math.round(r.occ)+'%')+' <span class="small mute">SM '+(r.a.to==null?'—':Math.round(r.a.to))+' · FU '+(r.b.to==null?'—':Math.round(r.b.to))+'</span><br>'+tags+'</td>'+
-      '<td class="n">'+esc(brl(r.a.reg))+(r.a.adr?' / '+esc(brl(r.a.adr)):'')+' <span class="small mute">SM</span><br>'+esc(brl(r.b.reg))+(r.b.adr?' / '+esc(brl(r.b.adr)):'')+' <span class="small mute">FU</span></td>'+
-      '<td class="n">'+esc(cb)+'<br><span class="small mute">'+esc(brl(r.curPrice))+'</span>'+(r.vo?'<br><span class="small">'+r.vo.occ+'/'+r.vo.uh+' UHs · ~'+r.vo.dia+' diárias'+(r.vo.est?' a ~'+esc(brl(r.vo.est)):'')+(r.vo.pk?' · <b>'+(r.vo.pk>0?'+':'')+r.vo.pk+' pickup</b>':'')+'</span>':'')+'</td>'+
-      '<td class="n"><span class="lv">'+(r.manual?'Manual':'BAR '+r.lv)+'</span><br>'+esc(brl(r.price))+(r.priceD?' <span class="small mute">/ '+esc(brl(r.priceD))+' D</span>':'')+'<br>'+dir+'</td>'+
-      '<td class="small">'+esc(r.why.join(' · '))+'</td></tr>'}).join('')||'<tr><td colspan="6" class="mute">Nenhum dia neste filtro.</td></tr>';
+    let dir='';if(r.curPrice!=null&&r.price!=null){dir=r.price>r.curPrice?'<span class="go-up">▲ subir '+esc(brl(r.price-r.curPrice))+'</span>':r.price<r.curPrice?'<span class="go-down">▼ baixar '+esc(brl(r.curPrice-r.price))+'</span>':'<span class="mute">mantém</span>'}
+    const [dc,dl]=demand(r);
+    const tags=(r.bo?'<span class="tag bo">BO</span>':'')+(r.ev?'<span class="tag">'+esc(r.ev.replace(/,\s*$/,'').slice(0,40))+'</span>':'');
+    const tp=tips(r).map(([c,h,x])=>'<span class="tip '+(c==='warn'?'warn':'')+'"><b>'+esc(h)+'</b>'+esc(x)+'</span>').join('');
+    const det='<dl>'+
+      '<div><dt>Ocupação dos hotéis</dt><dd>S.Moritz '+f(r.a.to)+' · Fusion '+f(r.b.to)+'</dd></div>'+
+      '<div><dt>Tarifa publicada (REG)</dt><dd>S.Moritz '+esc(brl(r.a.reg))+' · Fusion '+esc(brl(r.b.reg))+'</dd></div>'+
+      '<div><dt>Diária média real</dt><dd>S.Moritz '+esc(brl(r.a.adr))+' · Fusion '+esc(brl(r.b.adr))+'</dd></div>'+
+      (r.vo?'<div><dt>Verona no VHF</dt><dd>'+r.vo.occ+' de '+r.vo.uh+' UHs · cerca de '+r.vo.dia+' diárias'+(r.vo.est?' a ~'+esc(brl(r.vo.est)):'')+(r.vo.pk!=null?' · pickup '+(r.vo.pk>0?'+':'')+r.vo.pk:'')+'</dd></div>':'')+
+      ((r.a.tt||r.b.tt||r.a.mn||r.b.mn)?'<div><dt>Restrições dos hotéis</dt><dd>'+esc([r.a.tt||r.b.tt,(r.a.mn||r.b.mn)?'mínimo '+(r.a.mn||r.b.mn)+' noites':''].filter(Boolean).join(' · '))+'</dd></div>':'')+
+      '<div><dt>Por que essa sugestão</dt><dd>'+esc(r.why.join(' · '))+'</dd></div></dl>';
+    return '<tr class="row'+(r.k===today?' today':'')+'" data-i="'+i+'"><td>'+esc(fmtD(r.k))+'<br><button class="more" aria-expanded="false">ver detalhes</button></td>'+
+      '<td><span class="dem '+dc+'">'+dl+'</span><br>'+tags+'</td>'+
+      '<td class="n">'+esc(cb)+'<br><span class="small mute">'+esc(brl(r.curPrice))+'</span></td>'+
+      '<td class="n"><span class="lv">'+(r.manual?'Manual':'BAR '+r.lv)+'</span><br>'+esc(brl(r.price))+'<br>'+dir+'</td>'+
+      '<td>'+tp+'</td></tr><tr class="det" hidden><td colspan="5">'+det+'</td></tr>'}).join('')||'<tr><td colspan="5" class="mute">Nenhum dia neste filtro.</td></tr>';
 }
+$('tbl').addEventListener('click',e=>{const tr=e.target.closest('tr.row');if(!tr)return;const d=tr.nextElementSibling;const open=d.hidden;d.hidden=!open;tr.classList.toggle('open',open);const b=tr.querySelector('.more');b.setAttribute('aria-expanded',open);b.textContent=open?'fechar':'ver detalhes'});
 
 $('file').addEventListener('change',e=>load([...e.target.files]));
 const dz=$('drop');
