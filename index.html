@@ -45,13 +45,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,label.drop:focus-w
   </div>
   <div>
     <label class="drop" id="drop" tabindex="-1">
-      <input type="file" id="file" multiple accept=".xlsm,.xlsx,.xls">
+      <input type="file" id="file" multiple accept=".xlsm,.xlsx,.xls,.csv">
       <b>Solte aqui as planilhas ou clique para escolher</b><br>
-      <span class="small mute">Pode enviar as três de uma vez. Atualize o CT e o Relatório todo dia.</span>
+      <span class="small mute">Pode enviar todas de uma vez. Atualize o CT, o Relatório e o VHF todo dia.</span>
     </label>
     <ul class="files" id="files">
       <li><span class="miss" id="st-ct">○</span><span><b>CT Hplus</b> <span class="small mute">(obrigatório: abas S.Moritz e Fusion)</span></span></li>
       <li><span class="miss" id="st-rd">○</span><span><b>Relatório de Desempenho</b> <span class="small mute">(ocupação e diária média real dos hotéis, abas Bdd)</span></span></li>
+      <li><span class="miss" id="st-vhf">○</span><span><b>VHF Verona (.csv)</b> <span class="small mute">(ocupação do próprio Verona e pickup)</span></span></li>
       <li><span class="miss" id="st-ls">○</span><span><b>Controle de Tarifas LS</b> <span class="small mute">(escada de BAR e tarifa atual do Verona)</span></span></li>
     </ul>
     <p class="small" id="msg" role="status"></p>
@@ -104,7 +105,7 @@ tr.today td{background:var(--mist)}
     <button id="copy">Copiar níveis para o Excel</button>
     <span class="small mute" id="copyMsg" role="status"></span>
   </div>
-  <div class="scroll"><table class="stack" id="tbl"><thead><tr><th>Data</th><th>Setor hoteleiro</th><th>Hotéis: tarifa REG / diária média real</th><th>Verona atual</th><th>Sugerido</th><th>Por quê</th></tr></thead><tbody></tbody></table></div>
+  <div class="scroll"><table class="stack" id="tbl"><thead><tr><th>Data</th><th>Setor hoteleiro</th><th>Hotéis: tarifa REG / diária média real</th><th>Verona atual (tarifa e VHF)</th><th>Sugerido</th><th>Por quê</th></tr></thead><tbody></tbody></table></div>
 </div></section>
 
 <style>
@@ -116,16 +117,18 @@ summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:
 <section class="band"><div class="wrap">
   <details id="cfgBox">
     <summary>Regras da sugestão (ajustáveis)</summary>
-    <p class="small mute">Nível sugerido = o mais alto entre a regra por ocupação e a regra por tarifa do RMS. BO date garante no mínimo nível 2; evento na cidade, no mínimo nível 5. Quando os hotéis estão vendendo muito acima do BAR 1, o painel sugere uma tarifa manual. Com o Relatório de Desempenho, a ocupação vem das abas Bdd e a referência de preço passa a ser a diária média real (receita ÷ UHs ocupadas) em vez da tarifa REG publicada.</p>
+    <p class="small mute">Nível sugerido = o mais alto entre a regra por ocupação e a regra por tarifa do RMS. BO date garante no mínimo nível 2; evento na cidade, no mínimo nível 5. Com o CSV do VHF, a ocupação do próprio Verona também sobe o nível: o painel desconta a base de mensalistas (a menor ocupação do período, ou o número que você informar) e calcula quanto das UHs de diária já está vendido. O pickup compara com o último CSV enviado em um dia anterior, neste navegador. Quando os hotéis estão vendendo muito acima do BAR 1, o painel sugere uma tarifa manual. Com o Relatório de Desempenho, a ocupação vem das abas Bdd e a referência de preço passa a ser a diária média real (receita ÷ UHs ocupadas) em vez da tarifa REG publicada.</p>
     <div class="cfg">
       <label>Ocupação dos hotéis para BAR 1 a 7 (%, separados por vírgula)<input id="c-occ" value="95,88,80,70,55,40,20"></label>
       <label>Tarifa RMS ÷ mediana do ano para BAR 1 a 6<input id="c-rate" value="1.8,1.5,1.3,1.15,1.05,0.95"></label>
       <label>Tarifa manual quando hotel ≥ X vezes o BAR 1<input id="c-mx" type="number" step="0.1" value="2"></label>
       <label>Tarifa manual = % da menor diária dos hotéis<input id="c-mp" type="number" step="1" value="50"></label>
       <label>UHs do Verona para diárias<input id="c-uh" type="number" value="30"></label>
+      <label>UHs de mensalistas (base). Vazio = automático pelo VHF<input id="c-base" type="number" placeholder="automático"></label>
+      <label>Ocupação das UHs de diária do Verona para BAR 1 a 4 (%)<input id="c-vocc" value="90,80,70,55"></label>
     </div>
   </details>
-  <p class="small mute">Protótipo. A ocupação usada é a do S.Moritz e do Fusion (reservas na mão: abas Bdd do Relatório de Desempenho ou, sem ele, coluna TO% do CT), não a do Verona; quando houver um relatório do VHF só do Verona, ele entra na regra.</p>
+  <p class="small mute">Protótipo. A ocupação usada é a do S.Moritz e do Fusion (reservas na mão: abas Bdd do Relatório de Desempenho ou, sem ele, coluna TO% do CT), não a do Verona; com o CSV do VHF, entra também a ocupação do Verona. A separação entre mensalistas e diárias é uma estimativa até o VHF exportar por segmento.</p>
 </div></section>
 
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
@@ -142,7 +145,28 @@ const dayDiff=k=>{const [y,m,d]=k.split('-'),[a,b,c]=today.split('-');return Mat
 const num=v=>{if(v==null||v==='')return null;const n=typeof v==='number'?v:parseFloat(String(v).replace(',','.'));return isNaN(n)?null:n};
 const norm=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
 
-const S={hotels:{},bdd:{},ladder:null,verona:{},rows:[]};
+const S={hotels:{},bdd:{},ladder:null,verona:{},vhf:null,pick:null,rows:[]};
+function parseCSV(t){const out=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];
+  if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+  else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);out.push(row);row=[];f=''}else f+=c}
+  if(f||row.length){row.push(f);out.push(row)}return out}
+function readVHF(text){
+  const rows=parseCSV(text.replace(/^\uFEFF/,''));const hi=rows.findIndex(r=>r.includes('OCUPADAS')&&r.includes('DATA'));if(hi<0)return null;
+  const h=rows[hi],c=k=>h.indexOf(k),n=v=>num(String(v??'').replace(/\./g,'').replace(',','.'));
+  const days={};
+  for(const r of rows.slice(hi+1)){const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec((r[c('DATA')]||'').trim());if(!m)continue;
+    days[m[3]+'-'+m[2]+'-'+m[1]]={occ:n(r[c('OCUPADAS')]),uh:n(r[c('UHSQTD')]),rev:n(r[c('RECTOTAL')]),ent:n(r[c('ENTRADA')]),adr:n(r[c('DIARIAMEDIA')])}}
+  const ks=Object.keys(days).filter(k=>dayDiff(k)>=0);if(!ks.length)return null;
+  const base=Math.min(...ks.map(k=>days[k].occ));const bd=ks.filter(k=>days[k].occ===base).map(k=>days[k].adr).filter(x=>x);
+  return{days,autoBase:base,baseAdr:bd.length?bd.reduce((a,b)=>a+b,0)/bd.length:null};
+}
+function snapshot(v){
+  try{const all=JSON.parse(localStorage.getItem('vhfSnaps')||'{}');
+    const prev=Object.keys(all).filter(d=>d<today).sort().pop();S.pick=prev?{from:prev,days:all[prev]}:null;
+    all[today]=Object.fromEntries(Object.entries(v.days).map(([k,d])=>[k,d.occ]));
+    for(const d of Object.keys(all).sort().slice(0,-15))delete all[d];
+    localStorage.setItem('vhfSnaps',JSON.stringify(all))}catch(e){S.pick=null}
+}
 
 function headerMap(rows,first){
   const hi=rows.findIndex(r=>norm(r[0])===first);if(hi<0)return null;
@@ -203,6 +227,7 @@ async function load(files){
   $('msg').textContent='Lendo…';
   for(const f of files){
     try{
+      if(/\.csv$/i.test(f.name)){const v=readVHF(await f.text());if(v){S.vhf=v;snapshot(v)}mark('st-vhf',f.name,!!v);continue}
       const wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true,bookVBA:false});
       const names=wb.SheetNames;const find=re=>names.find(n=>re.test(norm(n)));
       const sm=find(/moritz/),fu=find(/^fusion$/);
@@ -221,7 +246,7 @@ function mark(id,name,ok){const el=$(id);el.textContent=ok?'●':'!';el.classNam
 
 function cfg(){
   const arr=id=>$(id).value.split(',').map(x=>parseFloat(x.replace(/\s/g,''))).filter(x=>!isNaN(x));
-  return{occ:arr('c-occ'),rate:arr('c-rate'),mx:+$('c-mx').value||2,mp:(+$('c-mp').value||50)/100,uh:+$('c-uh').value||30};
+  return{vocc:arr('c-vocc'),base:$('c-base').value===''?null:+$('c-base').value,occ:arr('c-occ'),rate:arr('c-rate'),mx:+$('c-mx').value||2,mp:(+$('c-mp').value||50)/100,uh:+$('c-uh').value||30};
 }
 const median=a=>{const s=a.filter(x=>x!=null).sort((x,y)=>x-y);return s.length?s[Math.floor(s.length/2)]:null};
 
@@ -242,6 +267,12 @@ function compute(){
     let lr=7;if(rate!=null){const i=C.rate.findIndex(t=>rate>=t);lr=i<0?7:i+1}
     const why=[];let lv=Math.min(lo,lr);
     why.push(lo<=lr?'ocupação '+Math.round(occ)+'%':'tarifa RMS '+rate.toFixed(2)+'× a mediana');
+    const vd=S.vhf&&S.vhf.days[k];let vo=null;
+    if(vd){const base=C.base??S.vhf.autoBase;const dia=Math.max(0,vd.occ-base);
+      const est=dia>=3&&S.vhf.baseAdr&&vd.rev?(vd.rev-base*S.vhf.baseAdr)/dia:null;
+      const pk=S.pick&&S.pick.days[k]!=null?vd.occ-S.pick.days[k]:null;
+      vo={occ:vd.occ,uh:vd.uh,dia,pct:dia/C.uh*100,est:est>0?est:null,pk,ent:vd.ent};
+      const i=C.vocc.findIndex(t=>vo.pct>=t);if(i>=0&&i+1<lv){lv=i+1;why.push('Verona com '+Math.round(vo.pct)+'% das UHs de diária')}}
     const bo=a.bo||b.bo;const ev=[a.ev,b.ev].find(e=>e&&!/^sem evt/i.test(e));
     if(bo&&lv>2){lv=2;why.push('BO date')}
     if(ev&&lv>5){lv=5;why.push('evento')}
@@ -251,7 +282,7 @@ function compute(){
     if(L&&lv===1&&isFinite(regMin)&&regMin>=C.mx*L.S[0]){price=Math.round(regMin*C.mp/5)*5;manual=true;why.push('hotéis vendendo a '+(regMin/L.S[0]).toFixed(1)+'× o BAR 1')}
     const cur=S.verona[k]||{};
     const curPrice=cur.reg??(L&&typeof cur.bar==='number'?L.S[cur.bar-1]:null);
-    return{k,a,b,occ,rate,lv,manual,price,priceD:manual&&L?Math.round(price*L.D[0]/L.S[0]/5)*5:(L?L.D[lv-1]:null),why,bo,ev,cur,curPrice,regMin:isFinite(regMin)?regMin:null};
+    return{k,a,b,occ,rate,vo,lv,manual,price,priceD:manual&&L?Math.round(price*L.D[0]/L.S[0]/5)*5:(L?L.D[lv-1]:null),why,bo,ev,cur,curPrice,regMin:isFinite(regMin)?regMin:null};
   });
   render();
 }
@@ -290,7 +321,7 @@ function draw(){
   rows.forEach((r,i)=>{if(i%step===0){const [yy,m,d]=r.k.split('-');g+='<text x="'+(pl+i*bw+bw/2)+'" y="'+(H-8)+'" text-anchor="middle" font-size="11" fill="var(--mute)">'+d+'/'+m+'</text>'}});
   svg.innerHTML=g;
   svg.onmousemove=e=>{const b=svg.getBoundingClientRect();const i=Math.floor((e.clientX-b.left-pl)/bw);const r=rows[i];if(!r){tip.style.display='none';return}
-    tip.textContent=fmtD(r.k)+' · hotéis '+(r.occ==null?'—':Math.round(r.occ)+'%')+' · sugerido '+(r.manual?'manual ':'BAR '+r.lv+' ')+brl(r.price)+' · atual '+brl(r.curPrice);
+    tip.textContent=fmtD(r.k)+(r.vo?' · Verona '+r.vo.occ+' UHs':'')+' · hotéis '+(r.occ==null?'—':Math.round(r.occ)+'%')+' · sugerido '+(r.manual?'manual ':'BAR '+r.lv+' ')+brl(r.price)+' · atual '+brl(r.curPrice);
     tip.style.display='block';tip.style.left=Math.min(e.clientX-b.left+12,b.width-tip.offsetWidth-4)+'px';tip.style.top='4px'};
   svg.onmouseleave=()=>tip.style.display='none';
 }
@@ -306,7 +337,7 @@ function table(){
     return '<tr class="'+(r.k===today?'today':'')+'"><td>'+esc(fmtD(r.k))+'</td>'+
       '<td>'+(r.occ==null?'—':Math.round(r.occ)+'%')+' <span class="small mute">SM '+(r.a.to==null?'—':Math.round(r.a.to))+' · FU '+(r.b.to==null?'—':Math.round(r.b.to))+'</span><br>'+tags+'</td>'+
       '<td class="n">'+esc(brl(r.a.reg))+(r.a.adr?' / '+esc(brl(r.a.adr)):'')+' <span class="small mute">SM</span><br>'+esc(brl(r.b.reg))+(r.b.adr?' / '+esc(brl(r.b.adr)):'')+' <span class="small mute">FU</span></td>'+
-      '<td class="n">'+esc(cb)+'<br><span class="small mute">'+esc(brl(r.curPrice))+'</span></td>'+
+      '<td class="n">'+esc(cb)+'<br><span class="small mute">'+esc(brl(r.curPrice))+'</span>'+(r.vo?'<br><span class="small">'+r.vo.occ+'/'+r.vo.uh+' UHs · ~'+r.vo.dia+' diárias'+(r.vo.est?' a ~'+esc(brl(r.vo.est)):'')+(r.vo.pk?' · <b>'+(r.vo.pk>0?'+':'')+r.vo.pk+' pickup</b>':'')+'</span>':'')+'</td>'+
       '<td class="n"><span class="lv">'+(r.manual?'Manual':'BAR '+r.lv)+'</span><br>'+esc(brl(r.price))+(r.priceD?' <span class="small mute">/ '+esc(brl(r.priceD))+' D</span>':'')+'<br>'+dir+'</td>'+
       '<td class="small">'+esc(r.why.join(' · '))+'</td></tr>'}).join('')||'<tr><td colspan="6" class="mute">Nenhum dia neste filtro.</td></tr>';
 }
