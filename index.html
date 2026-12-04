@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RM Verona</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: painel de trabalho, direto, como a mesa de RM de um hotel.
+   IDEA: o quadro de tarifas da recepção — uma faixa por dia, com o nível de BAR em destaque.
+   PICTURE: faixa de 90 dias: ocupação do setor hoteleiro (barras) e tarifa sugerida do Verona (linha).
+   COLOUR and TYPE: branco, tinta #0b0b10, verde sinal #00a862 na faixa do número principal; Space Grotesk + Inter.
+   LAYOUT: upload no topo, números do dia, gráfico em largura total, tabela dia a dia. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e9f3ee);--mute:light-dark(#5b6470,#9fb3a8);--line:light-dark(#e3e6ea,#1d3328);--mist:light-dark(#eafaf2,#0d2419);--g:#00a862;--up:light-dark(#c2410c,#fb923c);--down:light-dark(#1d4ed8,#7aa2ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"Space Grotesk",system-ui,sans-serif;font-weight:700;line-height:1.05;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,48px);margin:0 0 8px}h2{font-size:24px;margin:0 0 12px}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:auto}
+.mute{color:var(--mute)}small,.small{font-size:13px}
+button,input,select{font:inherit;font-size:16px}
+button{min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,label.drop:focus-within{outline:3px solid var(--g);outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:32px;align-items:start}
+.drop{display:block;border:2px dashed var(--line);border-radius:14px;padding:22px;cursor:pointer;background:var(--mist)}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.files{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:6px}
+.files li{display:flex;gap:10px;align-items:baseline}.files b{font-weight:600}
+.ok{color:var(--g)}.miss{color:var(--mute)}.err{color:var(--up)}
+@media(max-width:800px){.top{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="band"><div class="wrap top">
+  <div>
+    <h1>RM Verona: nível de BAR sugerido por dia</h1>
+    <p class="mute">O Verona vende o que sobra do Setor Hoteleiro Norte. O painel lê a ocupação e a tarifa do S.Moritz e do Fusion (CT Hplus e Relatório de Desempenho) e sugere o nível de BAR do Verona para cada data. Os arquivos são lidos só no seu navegador e não são enviados para lugar nenhum.</p>
+  </div>
+  <div>
+    <label class="drop" id="drop" tabindex="-1">
+      <input type="file" id="file" multiple accept=".xlsm,.xlsx,.xls">
+      <b>Solte aqui as planilhas ou clique para escolher</b><br>
+      <span class="small mute">Pode enviar as três de uma vez. Atualize o CT e o Relatório todo dia.</span>
+    </label>
+    <ul class="files" id="files">
+      <li><span class="miss" id="st-ct">○</span><span><b>CT Hplus</b> <span class="small mute">(obrigatório: abas S.Moritz e Fusion)</span></span></li>
+      <li><span class="miss" id="st-rd">○</span><span><b>Relatório de Desempenho</b> <span class="small mute">(ocupação e diária média real dos hotéis, abas Bdd)</span></span></li>
+      <li><span class="miss" id="st-ls">○</span><span><b>Controle de Tarifas LS</b> <span class="small mute">(escada de BAR e tarifa atual do Verona)</span></span></li>
+    </ul>
+    <p class="small" id="msg" role="status"></p>
+  </div>
+</div></header>
+
+<style>
+.kpis{background:var(--g);color:#04140c}
+.kgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}
+.k .num{font-size:clamp(32px,4.5vw,52px);white-space:nowrap}.k p{margin:4px 0 0;font-size:14px}
+@media(max-width:760px){.kgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<section class="band kpis" id="kpis" hidden><div class="wrap kgrid" id="kgrid"></div></section>
+
+<style>
+.chart .fig{position:relative;height:300px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:18px;font-size:14px;margin-top:10px}
+.legend i{display:inline-block;width:14px;height:10px;margin-right:6px;vertical-align:middle;border-radius:2px}
+#tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:8px 10px;border-radius:8px;display:none;white-space:nowrap;z-index:2}
+</style>
+<section class="band chart" id="chartSec" hidden><div class="wrap">
+  <h2>Próximos 90 dias</h2>
+  <div class="fig" id="fig"><svg id="svg" role="img" aria-label="Ocupação dos hotéis e tarifa do Verona"></svg><div id="tip"></div></div>
+  <div class="legend">
+    <span><i style="background:var(--line)"></i>Ocupação média S.Moritz + Fusion</span>
+    <span><i style="background:var(--g)"></i>Tarifa sugerida Verona (Single)</span>
+    <span><i style="background:var(--ink)"></i>Tarifa atual Verona</span>
+    <span><i style="background:var(--up)"></i>BO date</span>
+  </div>
+</div></section>
+
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:14px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.lv{font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:18px}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;background:var(--mist);margin:2px 4px 0 0;white-space:nowrap}
+.tag.bo{background:var(--up);color:#fff}
+.go-up{color:var(--up);font-weight:600}.go-down{color:var(--down);font-weight:600}
+tr.today td{background:var(--mist)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<section class="band" id="tabSec" hidden><div class="wrap">
+  <h2>Dia a dia</h2>
+  <div class="bar">
+    <select id="win" aria-label="Período"><option value="30">Próximos 30 dias</option><option value="60">Próximos 60 dias</option><option value="90" selected>Próximos 90 dias</option><option value="365">Próximos 12 meses</option></select>
+    <label><input type="checkbox" id="onlyDiff"> Só dias em que a sugestão difere da atual</label>
+    <button id="copy">Copiar níveis para o Excel</button>
+    <span class="small mute" id="copyMsg" role="status"></span>
+  </div>
+  <div class="scroll"><table class="stack" id="tbl"><thead><tr><th>Data</th><th>Setor hoteleiro</th><th>Hotéis: tarifa REG / diária média real</th><th>Verona atual</th><th>Sugerido</th><th>Por quê</th></tr></thead><tbody></tbody></table></div>
+</div></section>
+
+<style>
+details{border-top:1px solid var(--line);padding-top:16px}
+summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.cfg{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;margin-top:12px}
+.cfg label{display:grid;gap:4px;font-size:14px}.cfg input{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+</style>
+<section class="band"><div class="wrap">
+  <details id="cfgBox">
+    <summary>Regras da sugestão (ajustáveis)</summary>
+    <p class="small mute">Nível sugerido = o mais alto entre a regra por ocupação e a regra por tarifa do RMS. BO date garante no mínimo nível 2; evento na cidade, no mínimo nível 5. Quando os hotéis estão vendendo muito acima do BAR 1, o painel sugere uma tarifa manual. Com o Relatório de Desempenho, a ocupação vem das abas Bdd e a referência de preço passa a ser a diária média real (receita ÷ UHs ocupadas) em vez da tarifa REG publicada.</p>
+    <div class="cfg">
+      <label>Ocupação dos hotéis para BAR 1 a 7 (%, separados por vírgula)<input id="c-occ" value="95,88,80,70,55,40,20"></label>
+      <label>Tarifa RMS ÷ mediana do ano para BAR 1 a 6<input id="c-rate" value="1.8,1.5,1.3,1.15,1.05,0.95"></label>
+      <label>Tarifa manual quando hotel ≥ X vezes o BAR 1<input id="c-mx" type="number" step="0.1" value="2"></label>
+      <label>Tarifa manual = % da menor diária dos hotéis<input id="c-mp" type="number" step="1" value="50"></label>
+      <label>UHs do Verona para diárias<input id="c-uh" type="number" value="30"></label>
+    </div>
+  </details>
+  <p class="small mute">Protótipo. A ocupação usada é a do S.Moritz e do Fusion (reservas na mão: abas Bdd do Relatório de Desempenho ou, sem ele, coluna TO% do CT), não a do Verona; quando houver um relatório do VHF só do Verona, ele entra na regra.</p>
+</div></section>
+
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const brl=v=>v==null||isNaN(v)?'—':'R$ '+Math.round(v).toLocaleString('pt-BR');
+const pad=n=>String(n).padStart(2,'0');
+const keyOf=d=>{const x=new Date(d.getTime()+12*3600e3);return x.getFullYear()+'-'+pad(x.getMonth()+1)+'-'+pad(x.getDate())};
+const today=(()=>{const t=new Date();return t.getFullYear()+'-'+pad(t.getMonth()+1)+'-'+pad(t.getDate())})();
+const fmtD=k=>{const [y,m,d]=k.split('-');const dt=new Date(+y,m-1,+d);return dt.toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'})};
+const dayDiff=k=>{const [y,m,d]=k.split('-'),[a,b,c]=today.split('-');return Math.round((new Date(+y,m-1,+d)-new Date(+a,b-1,+c))/864e5)};
+const num=v=>{if(v==null||v==='')return null;const n=typeof v==='number'?v:parseFloat(String(v).replace(',','.'));return isNaN(n)?null:n};
+const norm=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
+
+const S={hotels:{},bdd:{},ladder:null,verona:{},rows:[]};
+
+function headerMap(rows,first){
+  const hi=rows.findIndex(r=>norm(r[0])===first);if(hi<0)return null;
+  const h={};rows[hi].forEach((c,i)=>{const k=norm(c);if(k&&!(k in h))h[k]=i});return{hi,h};
+}
+const col=(h,...names)=>{for(const n of names){for(const k in h)if(k.startsWith(n))return h[k]}return -1};
+
+function readHotel(ws){
+  const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true});
+  const m=headerMap(rows,'data');if(!m)return null;
+  const c={ev:col(m.h,'eventos'),to:col(m.h,'to%'),rms:col(m.h,'rms'),reg:col(m.h,'reg'),bo:col(m.h,'bo date'),tt:col(m.h,'tipo de tarifa'),mn:col(m.h,'min. noites','mín. noites')};
+  const out={};
+  for(const r of rows.slice(m.hi+1)){
+    if(!(r[0] instanceof Date))continue;
+    out[keyOf(r[0])]={ev:String(r[c.ev]??'').trim(),to:num(r[c.to]),rms:num(r[c.rms]),reg:num(r[c.reg]),bo:norm(r[c.bo])==='sim',tt:String(r[c.tt]??'').trim(),mn:num(r[c.mn])};
+  }
+  return out;
+}
+function readBdd(ws){
+  const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true});
+  const m=headerMap(rows,'total apto');if(!m)return null;
+  const cd=col(m.h,'data'),co=col(m.h,'ocupadas'),cr=col(m.h,'rec real');
+  const out={};
+  for(const r of rows.slice(m.hi+1)){
+    if(!(r[cd] instanceof Date))continue;
+    const t=num(r[0]),o=num(r[co]),rv=num(r[cr]);if(!t||o==null)continue;
+    out[keyOf(r[cd])]={to:o/t*100,adr:o>0&&rv?rv/o:null,occN:o};
+  }
+  return out;
+}
+function readLadder(ws){
+  const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true});
+  const vi=rows.findIndex(r=>norm(r[0])==='verona');if(vi<0)return null;
+  const L={};
+  for(let i=vi+1;i<Math.min(vi+12,rows.length);i++){
+    const r=rows[i];const lab=norm(r[1]);
+    if(lab.startsWith('superior single')||lab.startsWith('superior double')){
+      const t=lab.includes('single')?'S':'D';
+      if(!L[t])L[t]=r.slice(2,10).map(num);
+    }
+    if(i>vi+1&&norm(r[0])&&!norm(r[0]).startsWith('comiss')&&!norm(r[0]).startsWith('net'))break;
+  }
+  return L.S?L:null;
+}
+function readVerona(ws){
+  const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true});
+  const m=headerMap(rows,'data');if(!m)return null;
+  const cb=col(m.h,'bar'),cr=col(m.h,'reg'),cp=col(m.h,'protecao'),cm=col(m.h,'minimo de noites');
+  const out={};
+  for(const r of rows.slice(m.hi+1)){
+    if(!(r[0] instanceof Date))continue;
+    const b=r[cb];out[keyOf(r[0])]={bar:typeof b==='number'?b:(norm(b)==='manual'?'Manual':null),reg:num(r[cr]),prot:num(r[cp]),mn:String(r[cm]??'')};
+  }
+  return out;
+}
+
+async function load(files){
+  $('msg').textContent='Lendo…';
+  for(const f of files){
+    try{
+      const wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true,bookVBA:false});
+      const names=wb.SheetNames;const find=re=>names.find(n=>re.test(norm(n)));
+      const sm=find(/moritz/),fu=find(/^fusion$/);
+      if(sm&&fu){S.hotels={sm:readHotel(wb.Sheets[sm]),fu:readHotel(wb.Sheets[fu])};mark('st-ct',f.name,!!(S.hotels.sm&&S.hotels.fu));}
+      const bs=find(/^bdd saint moritz$/),bf=find(/^bdd fusion$/);
+      if(bs&&bf){S.bdd={sm:readBdd(wb.Sheets[bs])||{},fu:readBdd(wb.Sheets[bf])||{}};mark('st-rd',f.name,Object.keys(S.bdd.sm).length>0);}
+      const td=find(/tarifario diarias/),ve=find(/^verona$/);
+      if(td||ve){S.ladder=td?readLadder(wb.Sheets[td]):S.ladder;S.verona=ve?readVerona(wb.Sheets[ve])||{}:S.verona;mark('st-ls',f.name,!!S.ladder);}
+      if(!(sm&&fu)&&!(td||ve)&&!(bs&&bf))$('msg').textContent='"'+f.name+'" não parece ser o CT Hplus nem o Controle de Tarifas LS.';
+    }catch(e){$('msg').textContent='Não consegui ler "'+f.name+'": '+e.message}
+  }
+  compute();
+}
+function mark(id,name,ok){const el=$(id);el.textContent=ok?'●':'!';el.className=ok?'ok':'err';el.title=name;
+  if(ok)$('msg').textContent='';else $('msg').textContent='Encontrei o arquivo "'+name+'", mas não as colunas esperadas.'}
+
+function cfg(){
+  const arr=id=>$(id).value.split(',').map(x=>parseFloat(x.replace(/\s/g,''))).filter(x=>!isNaN(x));
+  return{occ:arr('c-occ'),rate:arr('c-rate'),mx:+$('c-mx').value||2,mp:(+$('c-mp').value||50)/100,uh:+$('c-uh').value||30};
+}
+const median=a=>{const s=a.filter(x=>x!=null).sort((x,y)=>x-y);return s.length?s[Math.floor(s.length/2)]:null};
+
+function compute(){
+  const {sm,fu}=S.hotels;if(!sm||!fu){render();return}
+  const C=cfg();
+  const fut=k=>dayDiff(k)>=0&&dayDiff(k)<=365;
+  const med={sm:median(Object.keys(sm).filter(fut).map(k=>sm[k].rms)),fu:median(Object.keys(fu).filter(fut).map(k=>fu[k].rms))};
+  const L=S.ladder;
+  S.rows=Object.keys(sm).filter(k=>dayDiff(k)>=0&&fu[k]).sort().map(k=>{
+    const a={...sm[k]},b={...fu[k]};
+    const da=(S.bdd.sm||{})[k],db=(S.bdd.fu||{})[k];
+    if(da){a.to=da.to;a.adr=da.adr;a.src='rel'}if(db){b.to=db.to;b.adr=db.adr;b.src='rel'}
+    const tos=[a.to,b.to].filter(x=>x!=null);const occ=tos.length?tos.reduce((x,y)=>x+y,0)/tos.length:null;
+    const ri=[a.rms&&med.sm?a.rms/med.sm:null,b.rms&&med.fu?b.rms/med.fu:null].filter(x=>x!=null);
+    const rate=ri.length?ri.reduce((x,y)=>x+y,0)/ri.length:null;
+    let lo=8;if(occ!=null){const i=C.occ.findIndex(t=>occ>=t);lo=i<0?8:i+1}
+    let lr=7;if(rate!=null){const i=C.rate.findIndex(t=>rate>=t);lr=i<0?7:i+1}
+    const why=[];let lv=Math.min(lo,lr);
+    why.push(lo<=lr?'ocupação '+Math.round(occ)+'%':'tarifa RMS '+rate.toFixed(2)+'× a mediana');
+    const bo=a.bo||b.bo;const ev=[a.ev,b.ev].find(e=>e&&!/^sem evt/i.test(e));
+    if(bo&&lv>2){lv=2;why.push('BO date')}
+    if(ev&&lv>5){lv=5;why.push('evento')}
+    const ref=h=>h.adr&&h.to>=30?h.adr:h.reg;
+    const regMin=Math.min(...[ref(a),ref(b)].filter(x=>x!=null));
+    let price=L?L.S[lv-1]:null,manual=false;
+    if(L&&lv===1&&isFinite(regMin)&&regMin>=C.mx*L.S[0]){price=Math.round(regMin*C.mp/5)*5;manual=true;why.push('hotéis vendendo a '+(regMin/L.S[0]).toFixed(1)+'× o BAR 1')}
+    const cur=S.verona[k]||{};
+    const curPrice=cur.reg??(L&&typeof cur.bar==='number'?L.S[cur.bar-1]:null);
+    return{k,a,b,occ,rate,lv,manual,price,priceD:manual&&L?Math.round(price*L.D[0]/L.S[0]/5)*5:(L?L.D[lv-1]:null),why,bo,ev,cur,curPrice,regMin:isFinite(regMin)?regMin:null};
+  });
+  render();
+}
+
+function render(){
+  const has=S.rows.length>0;['kpis','chartSec','tabSec'].forEach(id=>$(id).hidden=!has);if(!has)return;
+  const n30=S.rows.filter(r=>dayDiff(r.k)<30);
+  const up=n30.filter(r=>r.curPrice!=null&&r.price!=null&&r.price>r.curPrice);
+  const gap=up.reduce((s,r)=>s+(r.price-r.curPrice),0);
+  const hot=n30.filter(r=>r.lv<=2).length;
+  const tod=S.rows[0];
+  $('kgrid').innerHTML=[
+    [tod.manual?brl(tod.price):'BAR '+tod.lv,'sugerido para '+fmtD(tod.k)+(tod.price&&!tod.manual?' · '+brl(tod.price):'')],
+    [hot,'dias de alta compressão (BAR 1–2) nos próximos 30'],
+    [S.ladder&&Object.keys(S.verona).length?up.length:'—','dias com tarifa atual abaixo da sugerida (30 dias)'],
+    [S.ladder&&Object.keys(S.verona).length?brl(gap):'—','a mais por UH vendida nesses dias, somando todos']
+  ].map(([v,t])=>'<div class="k"><div class="num">'+esc(v)+'</div><p>'+esc(t)+'</p></div>').join('');
+  draw();table();
+}
+
+const svg=$('svg'),tip=$('tip');
+function draw(){
+  const rows=S.rows.filter(r=>dayDiff(r.k)<90);if(!rows.length)return;
+  const W=svg.clientWidth,H=svg.clientHeight,pl=W<520?34:48,pr=8,pt=12,pb=28;
+  const iw=W-pl-pr,ih=H-pt-pb,bw=iw/rows.length;
+  const pmax=Math.max(450,...rows.map(r=>Math.max(r.price||0,r.curPrice||0)))*1.08;
+  const y=v=>pt+ih-(v/pmax)*ih,yo=o=>pt+ih-Math.min(o,100)/100*ih;
+  let g='';
+  for(const t of [0,25,50,75,100])g+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+yo(t)+'" y2="'+yo(t)+'" stroke="var(--line)" stroke-width="1"/>'+(W<520?'':'<text x="'+(W-pr)+'" y="'+(yo(t)-3)+'" text-anchor="end" font-size="11" fill="var(--mute)">'+t+'%</text>');
+  rows.forEach((r,i)=>{const x=pl+i*bw;if(r.occ!=null)g+='<rect x="'+(x+bw*.12)+'" y="'+yo(r.occ)+'" width="'+(bw*.76)+'" height="'+(pt+ih-yo(r.occ))+'" fill="'+(r.bo?'var(--up)':'var(--line)')+'" opacity="'+(r.bo?.55:1)+'"/>'});
+  const path=f=>rows.map((r,i)=>f(r)==null?null:[pl+i*bw+bw/2,y(f(r))]).reduce((s,p,i,a)=>p?s+(s&&a[i-1]?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1):s,'');
+  g+='<path d="'+path(r=>r.curPrice)+'" fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 3"/>';
+  g+='<path d="'+path(r=>r.price)+'" fill="none" stroke="var(--g)" stroke-width="2.5"/>';
+  for(const v of [100,200,300,400,600,800].filter(v=>v<pmax))g+='<text x="'+(pl-6)+'" y="'+(y(v)+4)+'" text-anchor="end" font-size="11" fill="var(--mute)">'+(W<520?v:'R$'+v)+'</text>';
+  const step=Math.ceil(rows.length/(W<520?4:9));
+  rows.forEach((r,i)=>{if(i%step===0){const [yy,m,d]=r.k.split('-');g+='<text x="'+(pl+i*bw+bw/2)+'" y="'+(H-8)+'" text-anchor="middle" font-size="11" fill="var(--mute)">'+d+'/'+m+'</text>'}});
+  svg.innerHTML=g;
+  svg.onmousemove=e=>{const b=svg.getBoundingClientRect();const i=Math.floor((e.clientX-b.left-pl)/bw);const r=rows[i];if(!r){tip.style.display='none';return}
+    tip.textContent=fmtD(r.k)+' · hotéis '+(r.occ==null?'—':Math.round(r.occ)+'%')+' · sugerido '+(r.manual?'manual ':'BAR '+r.lv+' ')+brl(r.price)+' · atual '+brl(r.curPrice);
+    tip.style.display='block';tip.style.left=Math.min(e.clientX-b.left+12,b.width-tip.offsetWidth-4)+'px';tip.style.top='4px'};
+  svg.onmouseleave=()=>tip.style.display='none';
+}
+const ro=new ResizeObserver(()=>S.rows.length&&draw());ro.observe(svg);
+
+function table(){
+  const w=+$('win').value,only=$('onlyDiff').checked;
+  const rows=S.rows.filter(r=>dayDiff(r.k)<w&&(!only||(r.cur.bar!=null&&(r.manual?r.cur.bar!=='Manual':r.cur.bar!==r.lv))));
+  $('tbl').tBodies[0].innerHTML=rows.map(r=>{
+    const cb=r.cur.bar==null?'—':(r.cur.bar==='Manual'?'Manual':'BAR '+r.cur.bar);
+    let dir='';if(r.curPrice!=null&&r.price!=null){dir=r.price>r.curPrice?'<span class="go-up">▲ subir '+esc(brl(r.price-r.curPrice))+'</span>':r.price<r.curPrice?'<span class="go-down">▼ baixar '+esc(brl(r.curPrice-r.price))+'</span>':'mantém'}
+    const tags=(r.bo?'<span class="tag bo">BO</span>':'')+(r.ev?'<span class="tag">'+esc(r.ev.replace(/,\s*$/,'').slice(0,48))+'</span>':'')+((r.a.tt||r.b.tt)?'<span class="tag">'+esc(r.a.tt||r.b.tt)+'</span>':'');
+    return '<tr class="'+(r.k===today?'today':'')+'"><td>'+esc(fmtD(r.k))+'</td>'+
+      '<td>'+(r.occ==null?'—':Math.round(r.occ)+'%')+' <span class="small mute">SM '+(r.a.to==null?'—':Math.round(r.a.to))+' · FU '+(r.b.to==null?'—':Math.round(r.b.to))+'</span><br>'+tags+'</td>'+
+      '<td class="n">'+esc(brl(r.a.reg))+(r.a.adr?' / '+esc(brl(r.a.adr)):'')+' <span class="small mute">SM</span><br>'+esc(brl(r.b.reg))+(r.b.adr?' / '+esc(brl(r.b.adr)):'')+' <span class="small mute">FU</span></td>'+
+      '<td class="n">'+esc(cb)+'<br><span class="small mute">'+esc(brl(r.curPrice))+'</span></td>'+
+      '<td class="n"><span class="lv">'+(r.manual?'Manual':'BAR '+r.lv)+'</span><br>'+esc(brl(r.price))+(r.priceD?' <span class="small mute">/ '+esc(brl(r.priceD))+' D</span>':'')+'<br>'+dir+'</td>'+
+      '<td class="small">'+esc(r.why.join(' · '))+'</td></tr>'}).join('')||'<tr><td colspan="6" class="mute">Nenhum dia neste filtro.</td></tr>';
+}
+
+$('file').addEventListener('change',e=>load([...e.target.files]));
+const dz=$('drop');
+dz.addEventListener('dragover',e=>{e.preventDefault();dz.style.borderColor='var(--g)'});
+dz.addEventListener('dragleave',()=>dz.style.borderColor='');
+dz.addEventListener('drop',e=>{e.preventDefault();dz.style.borderColor='';load([...e.dataTransfer.files])});
+$('win').addEventListener('change',table);$('onlyDiff').addEventListener('change',table);
+document.querySelectorAll('.cfg input').forEach(i=>i.addEventListener('change',compute));
+$('copy').addEventListener('click',async()=>{
+  const w=+$('win').value;
+  const txt=['Data\tNível sugerido\tSingle\tDouble'].concat(S.rows.filter(r=>dayDiff(r.k)<w).map(r=>{const [y,m,d]=r.k.split('-');return d+'/'+m+'/'+y+'\t'+(r.manual?'Manual':r.lv)+'\t'+(r.price??'')+'\t'+(r.priceD??'')})).join('\n');
+  try{await navigator.clipboard.writeText(txt);$('copyMsg').textContent='Copiado. Cole na planilha.'}catch(e){$('copyMsg').textContent='O navegador bloqueou a cópia.'}
+});
+}
+</script>
+</body>
+</html>
